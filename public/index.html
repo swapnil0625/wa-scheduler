@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>WA Scheduler — Plutus Education</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<script src="/socket.io/socket.io.js"></script>
+<style>
+  :root {
+    --bg: #0e1117;
+    --surface: #161b22;
+    --surface2: #1e2530;
+    --border: #2a3140;
+    --green: #25D366;
+    --green-dim: #1a9e4c;
+    --green-glow: rgba(37,211,102,0.15);
+    --text: #e6edf3;
+    --text-muted: #7d8590;
+    --text-dim: #4d5966;
+    --red: #f85149;
+    --yellow: #d29922;
+    --blue: #58a6ff;
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── Header ── */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 24px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.3px;
+  }
+
+  .logo-icon {
+    width: 32px;
+    height: 32px;
+    background: var(--green);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+  }
+
+  .wa-badge {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 500;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .wa-badge:hover { border-color: var(--green); }
+
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    transition: background 0.3s;
+  }
+
+  .status-dot.ready { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .status-dot.qr { background: var(--yellow); }
+  .status-dot.connecting { background: var(--blue); animation: pulse 1s infinite; }
+
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+  /* ── Main Layout ── */
+  .main {
+    display: flex;
+    flex: 1;
+    height: calc(100vh - 57px);
+  }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    width: 300px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+
+  .sidebar-header {
+    padding: 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .sidebar-title {
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--text-muted);
+  }
+
+  .btn-icon {
+    width: 28px;
+    height: 28px;
+    border: none;
+    background: var(--surface2);
+    border-radius: 6px;
+    color: var(--text-muted);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    transition: all 0.15s;
+  }
+
+  .btn-icon:hover { background: var(--border); color: var(--text); }
+
+  .search-box {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .search-input {
+    width: 100%;
+    padding: 8px 12px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .search-input:focus { border-color: var(--green); }
+  .search-input::placeholder { color: var(--text-dim); }
+
+  .groups-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+  }
+
+  .groups-list::-webkit-scrollbar { width: 4px; }
+  .groups-list::-webkit-scrollbar-track { background: transparent; }
+  .groups-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  .group-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 10px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: background 0.15s;
+    position: relative;
+    group: relative;
+  }
+
+  .group-item:hover { background: var(--surface2); }
+  .group-item:hover .schedule-btn { opacity: 1; }
+
+  .group-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--green-dim), var(--green));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    flex-shrink: 0;
+    font-weight: 600;
+    color: #fff;
+  }
+
+  .group-info { flex: 1; min-width: 0; }
+
+  .group-name {
+    font-size: 13.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .group-meta {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+
+  .schedule-btn {
+    opacity: 0;
+    padding: 5px 10px;
+    background: var(--green);
+    color: #000;
+    border: none;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.15s;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .schedule-btn:hover { background: #20c45a; }
+
+  .empty-state {
+    padding: 32px 16px;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  /* ── Content Area ── */
+  .content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .content-header {
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .content-title {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .btn-primary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    background: var(--green);
+    color: #000;
+    border: none;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.15s;
+  }
+
+  .btn-primary:hover { background: #20c45a; transform: translateY(-1px); }
+
+  /* ── Schedule Cards ── */
+  .schedules-container {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .schedules-container::-webkit-scrollbar { width: 4px; }
+  .schedules-container::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  .schedule-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    transition: border-color 0.2s, transform 0.15s;
+    animation: slideIn 0.2s ease;
+  }
+
+  @keyframes slideIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+
+  .schedule-card:hover { border-color: #3a4555; transform: translateY(-1px); }
+
+  .card-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: var(--surface2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+    border: 1px solid var(--border);
+  }
+
+  .card-body { flex: 1; min-width: 0; }
+
+  .card-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+
+  .card-group {
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .chip {
+    padding: 2px 8px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 500;
+    flex-shrink: 0;
+  }
+
+  .chip-active { background: var(--green-glow); color: var(--green); border: 1px solid rgba(37,211,102,0.3); }
+  .chip-sent { background: rgba(88,166,255,0.1); color: var(--blue); border: 1px solid rgba(88,166,255,0.2); }
+  .chip-failed { background: rgba(248,81,73,0.1); color: var(--red); border: 1px solid rgba(248,81,73,0.2); }
+
+  .card-message {
+    font-size: 13px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-bottom: 8px;
+  }
+
+  .card-footer {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .card-time {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--text-muted);
+    font-family: 'DM Mono', monospace;
+  }
+
+  .card-repeat {
+    font-size: 11.5px;
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .card-actions {
+    display: flex;
+    gap: 6px;
+    margin-left: auto;
+  }
+
+  .btn-edit, .btn-del {
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    transition: all 0.15s;
+  }
+
+  .btn-edit { color: var(--text-muted); }
+  .btn-edit:hover { border-color: var(--blue); color: var(--blue); background: rgba(88,166,255,0.1); }
+  .btn-del { color: var(--text-muted); }
+  .btn-del:hover { border-color: var(--red); color: var(--red); background: rgba(248,81,73,0.1); }
+
+  /* ── QR Screen ── */
+  .qr-screen {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    gap: 20px;
+    padding: 40px;
+  }
+
+  .qr-screen.visible { display: flex; }
+
+  .qr-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px;
+    text-align: center;
+    max-width: 360px;
+    width: 100%;
+  }
+
+  .qr-img { width: 200px; height: 200px; border-radius: 8px; margin: 16px auto; display: block; }
+
+  .connect-steps {
+    text-align: left;
+    margin-top: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .step {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  .step-num {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--green);
+    color: #000;
+    font-size: 11px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  /* ── Disconnect Screen ── */
+  .connect-screen {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    gap: 16px;
+    padding: 40px;
+  }
+
+  .connect-screen.visible { display: flex; }
+
+  .connect-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 40px 32px;
+    text-align: center;
+    max-width: 360px;
+    width: 100%;
+  }
+
+  .connect-icon {
+    font-size: 48px;
+    margin-bottom: 16px;
+  }
+
+  .connect-card h2 { font-size: 20px; margin-bottom: 8px; }
+  .connect-card p { font-size: 13.5px; color: var(--text-muted); line-height: 1.6; margin-bottom: 24px; }
+
+  .btn-connect {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 24px;
+    background: var(--green);
+    color: #000;
+    border: none;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.2s;
+  }
+
+  .btn-connect:hover { background: #20c45a; transform: translateY(-2px); box-shadow: 0 4px 16px rgba(37,211,102,0.3); }
+
+  /* ── Modal ── */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    backdrop-filter: blur(4px);
+    z-index: 1000;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+
+  .modal-overlay.open { display: flex; }
+
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    width: 100%;
+    max-width: 540px;
+    max-height: 90vh;
+    overflow-y: auto;
+    animation: modalIn 0.2s ease;
+  }
+
+  @keyframes modalIn { from { opacity: 0; transform: scale(0.95) translateY(10px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+
+  .modal-header {
+    padding: 18px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .modal-title { font-size: 15px; font-weight: 600; }
+
+  .btn-close {
+    width: 28px;
+    height: 28px;
+    border: none;
+    background: var(--surface2);
+    border-radius: 6px;
+    color: var(--text-muted);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    transition: all 0.15s;
+  }
+
+  .btn-close:hover { background: var(--border); color: var(--text); }
+
+  .modal-body { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+
+  .form-group { display: flex; flex-direction: column; gap: 6px; }
+
+  .form-label {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--text-muted);
+  }
+
+  .form-select, .form-input, .form-textarea {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 13.5px;
+    padding: 10px 12px;
+    outline: none;
+    transition: border-color 0.2s;
+    width: 100%;
+  }
+
+  .form-select:focus, .form-input:focus, .form-textarea:focus { border-color: var(--green); }
+
+  .form-textarea {
+    resize: vertical;
+    min-height: 120px;
+    line-height: 1.5;
+  }
+
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+  .char-count {
+    text-align: right;
+    font-size: 11px;
+    color: var(--text-dim);
+    font-family: 'DM Mono', monospace;
+  }
+
+  .repeat-options {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+
+  .repeat-option {
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.15s;
+    text-align: center;
+  }
+
+  .repeat-option:hover { border-color: var(--green); color: var(--green); }
+  .repeat-option.selected { border-color: var(--green); background: var(--green-glow); color: var(--green); }
+
+  .modal-footer {
+    padding: 16px 20px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+
+  .btn-cancel {
+    padding: 9px 18px;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.15s;
+  }
+
+  .btn-cancel:hover { border-color: var(--text-muted); color: var(--text); }
+
+  .btn-submit {
+    padding: 9px 20px;
+    background: var(--green);
+    color: #000;
+    border: none;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.15s;
+  }
+
+  .btn-submit:hover { background: #20c45a; }
+  .btn-submit:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .selected-group-badge {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--green-glow);
+    border: 1px solid rgba(37,211,102,0.3);
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  /* ── Toast ── */
+  .toast-container {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 9999;
+  }
+
+  .toast {
+    padding: 12px 16px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    animation: toastIn 0.25s ease;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  }
+
+  @keyframes toastIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+
+  .toast-success { background: #0f2b1a; border: 1px solid var(--green); color: var(--green); }
+  .toast-error { background: #2b0f0e; border: 1px solid var(--red); color: var(--red); }
+  .toast-info { background: #0e1b2b; border: 1px solid var(--blue); color: var(--blue); }
+
+  /* ── Stats Bar ── */
+  .stats-bar {
+    display: flex;
+    gap: 4px;
+    padding: 0 24px 12px;
+  }
+
+  .stat-chip {
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 500;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    cursor: pointer;
+    background: transparent;
+    font-family: inherit;
+    transition: all 0.15s;
+  }
+
+  .stat-chip.active { border-color: var(--green); color: var(--green); background: var(--green-glow); }
+  .stat-chip:hover:not(.active) { border-color: var(--text-dim); color: var(--text); }
+
+  .empty-schedules {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    color: var(--text-muted);
+    padding: 60px 24px;
+  }
+
+  .empty-schedules .icon { font-size: 48px; opacity: 0.4; }
+  .empty-schedules p { font-size: 14px; }
+
+  .spinning { animation: spin 1s linear infinite; display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="logo">
+    <div class="logo-icon">💬</div>
+    WA Scheduler
+  </div>
+  <div class="wa-badge" id="waBadge" onclick="toggleConnection()">
+    <div class="status-dot" id="statusDot"></div>
+    <span id="statusText">Not Connected</span>
+  </div>
+</div>
+
+<!-- Main -->
+<div class="main">
+
+  <!-- Sidebar: Groups -->
+  <div class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <span class="sidebar-title">Groups</span>
+      <button class="btn-icon" onclick="refreshGroups()" title="Refresh">↻</button>
+    </div>
+    <div class="search-box">
+      <input class="search-input" type="text" placeholder="Search groups..." oninput="filterGroups(this.value)" id="groupSearch"/>
+    </div>
+    <div class="groups-list" id="groupsList">
+      <div class="empty-state">Connect WhatsApp to see your groups</div>
+    </div>
+  </div>
+
+  <!-- Content -->
+  <div class="content">
+
+    <!-- Connect Screen -->
+    <div class="connect-screen visible" id="connectScreen">
+      <div class="connect-card">
+        <div class="connect-icon">📱</div>
+        <h2>Connect WhatsApp</h2>
+        <p>Scan the QR code with your WhatsApp to link your account. Your groups will load automatically.</p>
+        <button class="btn-connect" onclick="connectWA()">
+          <span>Connect WhatsApp</span>
+          <span>→</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- QR Screen -->
+    <div class="qr-screen" id="qrScreen">
+      <div class="qr-card">
+        <div style="font-size:13px;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:0.6px;">Scan QR Code</div>
+        <img id="qrImg" class="qr-img" src="" alt="QR Code"/>
+        <div class="connect-steps">
+          <div class="step"><div class="step-num">1</div><span>Open WhatsApp on your phone</span></div>
+          <div class="step"><div class="step-num">2</div><span>Go to Settings → Linked Devices</span></div>
+          <div class="step"><div class="step-num">3</div><span>Tap "Link a Device" and scan</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Content (when connected) -->
+    <div id="mainContent" style="display:none;flex-direction:column;flex:1;overflow:hidden;">
+      <div class="content-header">
+        <div class="content-title">Scheduled Messages</div>
+        <button class="btn-primary" onclick="openScheduleModal(null)">
+          <span>＋</span> Schedule Message
+        </button>
+      </div>
+      <div class="stats-bar">
+        <button class="stat-chip active" onclick="filterSchedules('all', this)">All</button>
+        <button class="stat-chip" onclick="filterSchedules('active', this)">Active</button>
+        <button class="stat-chip" onclick="filterSchedules('sent', this)">Sent</button>
+        <button class="stat-chip" onclick="filterSchedules('failed', this)">Failed</button>
+      </div>
+      <div class="schedules-container" id="schedulesContainer">
+        <div class="empty-schedules">
+          <div class="icon">🗓️</div>
+          <p>No scheduled messages yet</p>
+          <p style="font-size:12px;opacity:0.7">Click a group → Schedule to create one</p>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Schedule Modal -->
+<div class="modal-overlay" id="scheduleModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="modalTitle">Schedule Message</div>
+      <button class="btn-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+
+      <!-- Target Group -->
+      <div class="form-group">
+        <div class="form-label">Send To</div>
+        <div id="selectedGroupDisplay">
+          <select class="form-select" id="chatSelect">
+            <option value="">Select a group or community...</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Message -->
+      <div class="form-group">
+        <div class="form-label">Compose</div>
+        <textarea class="form-textarea" id="msgText" placeholder="Type your message..." oninput="updateCharCount()"></textarea>
+        <div class="char-count"><span id="charCount">0</span> characters</div>
+      </div>
+
+      <!-- Date & Time -->
+      <div class="form-row">
+        <div class="form-group">
+          <div class="form-label">Date & Time</div>
+          <input class="form-input" type="datetime-local" id="scheduleTime"/>
+        </div>
+        <div class="form-group">
+          <div class="form-label">Timezone</div>
+          <select class="form-select" id="timezoneSelect">
+            <option value="Asia/Kolkata">Asia/Kolkata (GMT+5:30)</option>
+            <option value="UTC">UTC (GMT+0)</option>
+            <option value="America/New_York">New York (EST)</option>
+            <option value="Europe/London">London (GMT)</option>
+            <option value="Asia/Dubai">Dubai (GMT+4)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Repeat -->
+      <div class="form-group">
+        <div class="form-label">Repeat</div>
+        <div class="repeat-options" id="repeatOptions">
+          <button class="repeat-option selected" data-value="none" onclick="selectRepeat('none', this)">No Repeat</button>
+          <button class="repeat-option" data-value="daily" onclick="selectRepeat('daily', this)">Daily</button>
+          <button class="repeat-option" data-value="weekdays" onclick="selectRepeat('weekdays', this)">Weekdays</button>
+          <button class="repeat-option" data-value="weekly" onclick="selectRepeat('weekly', this)">Weekly</button>
+          <button class="repeat-option" data-value="hourly" onclick="selectRepeat('hourly', this)">Hourly</button>
+        </div>
+      </div>
+
+    </div>
+    <div class="modal-footer">
+      <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+      <button class="btn-submit" id="submitBtn" onclick="submitSchedule()">Schedule Message</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast container -->
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+const API = '';
+let socket = null;
+let groups = [];
+let schedules = [];
+let selectedRepeat = 'none';
+let editingId = null;
+let filterStatus = 'all';
+let preselectedChatId = null;
+
+// ── Socket.IO ──────────────────────────────────────────────────────────────
+function initSocket() {
+  socket = io();
+  socket.on('wa_status', handleWAStatus);
+  socket.on('groups_updated', (data) => { groups = data; renderGroups(); populateChatSelect(); });
+  socket.on('schedule_created', (s) => { schedules.unshift(s); renderSchedules(); });
+  socket.on('schedule_updated', (s) => { schedules = schedules.map(x => x.id === s.id ? s : x); renderSchedules(); });
+  socket.on('schedule_deleted', ({ id }) => { schedules = schedules.filter(x => x.id !== id); renderSchedules(); });
+}
+
+function handleWAStatus({ status, qr, message }) {
+  const dot = document.getElementById('statusDot');
+  const txt = document.getElementById('statusText');
+  dot.className = 'status-dot ' + status;
+
+  if (status === 'ready') {
+    txt.textContent = 'Connected';
+    showScreen('main');
+    loadSchedules();
+  } else if (status === 'qr') {
+    txt.textContent = 'Scan QR';
+    showScreen('qr');
+    if (qr) document.getElementById('qrImg').src = qr;
+  } else if (status === 'connecting') {
+    txt.textContent = 'Connecting...';
+    showScreen('qr');
+  } else {
+    txt.textContent = 'Not Connected';
+    showScreen('connect');
+  }
+}
+
+function showScreen(screen) {
+  document.getElementById('connectScreen').classList.toggle('visible', screen === 'connect');
+  document.getElementById('qrScreen').classList.toggle('visible', screen === 'qr');
+  const mc = document.getElementById('mainContent');
+  mc.style.display = screen === 'main' ? 'flex' : 'none';
+}
+
+// ── WA Actions ─────────────────────────────────────────────────────────────
+async function connectWA() {
+  toast('Connecting...', 'info');
+  await fetch('/api/connect', { method: 'POST' });
+}
+
+async function toggleConnection() {
+  const txt = document.getElementById('statusText').textContent;
+  if (txt === 'Connected') {
+    if (!confirm('Disconnect WhatsApp?')) return;
+    await fetch('/api/disconnect', { method: 'POST' });
+    toast('Disconnected', 'info');
+  } else {
+    connectWA();
+  }
+}
+
+async function refreshGroups() {
+  toast('Refreshing groups...', 'info');
+  const res = await fetch('/api/groups/refresh', { method: 'POST' });
+  const data = await res.json();
+  groups = data;
+  renderGroups();
+  populateChatSelect();
+  toast(`Loaded ${data.length} groups`, 'success');
+}
+
+// ── Groups ─────────────────────────────────────────────────────────────────
+function renderGroups(filter = '') {
+  const el = document.getElementById('groupsList');
+  const filtered = groups.filter(g => g.name.toLowerCase().includes(filter.toLowerCase()));
+
+  if (filtered.length === 0) {
+    el.innerHTML = `<div class="empty-state">${groups.length === 0 ? 'No groups found' : 'No results for "' + filter + '"'}</div>`;
+    return;
+  }
+
+  el.innerHTML = filtered.map(g => `
+    <div class="group-item">
+      <div class="group-avatar">${g.name[0].toUpperCase()}</div>
+      <div class="group-info">
+        <div class="group-name">${escHtml(g.name)}</div>
+        <div class="group-meta">${g.participantCount || '?'} members</div>
+      </div>
+      <button class="schedule-btn" onclick="openScheduleModal('${g.id}')">Schedule</button>
+    </div>
+  `).join('');
+}
+
+function filterGroups(val) { renderGroups(val); }
+
+function populateChatSelect() {
+  const sel = document.getElementById('chatSelect');
+  sel.innerHTML = '<option value="">Select a group or community...</option>';
+  groups.forEach(g => {
+    const opt = document.createElement('option');
+    opt.value = g.id;
+    opt.textContent = g.name;
+    sel.appendChild(opt);
+  });
+}
+
+// ── Schedules ──────────────────────────────────────────────────────────────
+async function loadSchedules() {
+  const res = await fetch('/api/schedules');
+  schedules = await res.json();
+  renderSchedules();
+}
+
+function renderSchedules() {
+  const el = document.getElementById('schedulesContainer');
+  const filtered = filterStatus === 'all' ? schedules : schedules.filter(s => s.status === filterStatus);
+
+  if (filtered.length === 0) {
+    el.innerHTML = `<div class="empty-schedules"><div class="icon">🗓️</div><p>No ${filterStatus === 'all' ? '' : filterStatus + ' '}messages</p></div>`;
+    return;
+  }
+
+  el.innerHTML = filtered.map(s => {
+    const dt = new Date(s.nextSendAt || s.scheduledAt);
+    const timeStr = dt.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+    const repeatLabel = { none: '', daily: '↻ Daily', weekdays: '↻ Weekdays', weekly: '↻ Weekly', hourly: '↻ Hourly' }[s.repeat] || '';
+    const chipClass = { active: 'chip-active', sent: 'chip-sent', failed: 'chip-failed' }[s.status] || '';
+    return `
+      <div class="schedule-card" id="card-${s.id}">
+        <div class="card-icon">👥</div>
+        <div class="card-body">
+          <div class="card-top">
+            <div class="card-group">${escHtml(s.chatName || 'Unknown Group')}</div>
+            <span class="chip ${chipClass}">${s.status}</span>
+            ${s.sentCount > 0 ? `<span style="font-size:11px;color:var(--text-dim)">Sent ${s.sentCount}×</span>` : ''}
+          </div>
+          <div class="card-message">${escHtml(s.message)}</div>
+          <div class="card-footer">
+            <span class="card-time">🕐 ${timeStr}</span>
+            ${repeatLabel ? `<span class="card-repeat">${repeatLabel}</span>` : ''}
+            <div class="card-actions">
+              ${s.status === 'active' ? `<button class="btn-edit" onclick="editSchedule('${s.id}')" title="Edit">✏️</button>` : ''}
+              <button class="btn-del" onclick="deleteSchedule('${s.id}')" title="Delete">🗑️</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function filterSchedules(status, btn) {
+  filterStatus = status;
+  document.querySelectorAll('.stat-chip').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderSchedules();
+}
+
+// ── Modal ──────────────────────────────────────────────────────────────────
+function openScheduleModal(chatId) {
+  editingId = null;
+  preselectedChatId = chatId;
+  document.getElementById('modalTitle').textContent = 'Schedule Message';
+  document.getElementById('msgText').value = '';
+  document.getElementById('charCount').textContent = '0';
+  document.getElementById('submitBtn').textContent = 'Schedule Message';
+
+  // Default time: 10 min from now
+  const now = new Date();
+  now.setMinutes(now.getMinutes() + 10);
+  document.getElementById('scheduleTime').value = toLocalDatetimeInput(now);
+
+  selectRepeat('none', document.querySelector('[data-value="none"]'));
+
+  if (chatId) {
+    document.getElementById('chatSelect').value = chatId;
+  }
+
+  document.getElementById('scheduleModal').classList.add('open');
+}
+
+function editSchedule(id) {
+  const s = schedules.find(x => x.id === id);
+  if (!s) return;
+  editingId = id;
+  document.getElementById('modalTitle').textContent = 'Edit Schedule';
+  document.getElementById('chatSelect').value = s.chatId;
+  document.getElementById('msgText').value = s.message;
+  document.getElementById('charCount').textContent = s.message.length;
+  document.getElementById('timezoneSelect').value = s.timezone || 'Asia/Kolkata';
+  document.getElementById('scheduleTime').value = toLocalDatetimeInput(new Date(s.nextSendAt));
+  document.getElementById('submitBtn').textContent = 'Update Schedule';
+
+  selectRepeat(s.repeat, document.querySelector(`[data-value="${s.repeat}"]`));
+  document.getElementById('scheduleModal').classList.add('open');
+}
+
+function closeModal() {
+  document.getElementById('scheduleModal').classList.remove('open');
+  editingId = null;
+}
+
+function selectRepeat(val, btn) {
+  selectedRepeat = val;
+  document.querySelectorAll('.repeat-option').forEach(b => b.classList.remove('selected'));
+  if (btn) btn.classList.add('selected');
+}
+
+function updateCharCount() {
+  document.getElementById('charCount').textContent = document.getElementById('msgText').value.length;
+}
+
+async function submitSchedule() {
+  const chatId = document.getElementById('chatSelect').value;
+  const message = document.getElementById('msgText').value.trim();
+  const scheduleTimeVal = document.getElementById('scheduleTime').value;
+  const timezone = document.getElementById('timezoneSelect').value;
+
+  if (!chatId) { toast('Please select a group', 'error'); return; }
+  if (!message) { toast('Please enter a message', 'error'); return; }
+  if (!scheduleTimeVal) { toast('Please set date & time', 'error'); return; }
+
+  const scheduledAt = new Date(scheduleTimeVal).toISOString();
+  const chatName = groups.find(g => g.id === chatId)?.name || chatId;
+
+  const payload = { chatId, chatName, message, scheduledAt, timezone, repeat: selectedRepeat };
+
+  const btn = document.getElementById('submitBtn');
+  btn.disabled = true;
+  btn.textContent = 'Saving...';
+
+  try {
+    if (editingId) {
+      await fetch(`/api/schedules/${editingId}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+      });
+      toast('Schedule updated!', 'success');
+    } else {
+      await fetch('/api/schedules', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+      });
+      toast('Message scheduled! ✅', 'success');
+    }
+    closeModal();
+  } catch (err) {
+    toast('Failed to save: ' + err.message, 'error');
+  }
+
+  btn.disabled = false;
+  btn.textContent = editingId ? 'Update Schedule' : 'Schedule Message';
+}
+
+async function deleteSchedule(id) {
+  if (!confirm('Delete this schedule?')) return;
+  await fetch(`/api/schedules/${id}`, { method: 'DELETE' });
+  toast('Deleted', 'info');
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function toLocalDatetimeInput(date) {
+  const d = new Date(date);
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
+}
+
+function escHtml(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function toast(msg, type = 'info') {
+  const container = document.getElementById('toastContainer');
+  const el = document.createElement('div');
+  el.className = `toast toast-${type}`;
+  const icons = { success: '✅', error: '❌', info: 'ℹ️' };
+  el.innerHTML = `${icons[type] || ''} ${msg}`;
+  container.appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+initSocket();
+fetch('/api/status').then(r => r.json()).then(d => handleWAStatus(d)).catch(() => {});
+</script>
+</body>
+</html>
